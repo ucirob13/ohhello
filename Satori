@@ -1,0 +1,995 @@
+export const XP_PER_MINUTE = 1;
+export const BASE_XP_REQUIREMENT = 50;
+export const XP_MULTIPLIER = 1.2;
+
+/**
+ * Determina el título de jerarquía basado en el nivel actual.
+ * Cada 5 niveles hasta el 50, luego cada 10 niveles.
+ */
+export function getLevelTitle(level: number): string {
+  if (level <= 5) return "Ciudadano";
+  if (level <= 10) return "Estudiante Promedio";
+  if (level <= 15) return "Estudiante Ejemplar";
+  if (level <= 20) return "Estudiante Universitario";
+  if (level <= 25) return "Profesional";
+  if (level <= 30) return "Profesor Universitario";
+  if (level <= 35) return "Aprendiz";
+  if (level <= 40) return "Pensador";
+  if (level <= 45) return "Buscador";
+  if (level <= 50) return "Ascendente";
+  
+  if (level <= 60) return "Monje";
+  if (level <= 70) return "Elegido";
+  if (level <= 80) return "Buda";
+  if (level <= 90) return "Maestro Zen";
+  
+  return "Maestro Zen Omnisciente";
+}
+
+export function getXPForLevel(level: number): number {
+  if (level < 1) return BASE_XP_REQUIREMENT;
+  return Math.floor(BASE_XP_REQUIREMENT * Math.pow(XP_MULTIPLIER, level - 1));
+}
+
+export function calculateLevelData(totalXP: number) {
+  let currentLevel = 1;
+  let xpRemaining = totalXP;
+  
+  while (true) {
+    const required = getXPForLevel(currentLevel);
+    if (xpRemaining < required) {
+      break;
+    }
+    xpRemaining -= required;
+    currentLevel++;
+  }
+  
+  const xpRequiredForNext = getXPForLevel(currentLevel);
+  const progressPercentage = (xpRemaining / xpRequiredForNext) * 100;
+  
+  return {
+    level: currentLevel,
+    xpInCurrentLevel: Math.floor(xpRemaining),
+    xpRequiredForNext,
+    progressPercentage,
+    title: getLevelTitle(currentLevel),
+  };
+}
+import React, { useState, useEffect } from 'react';
+import { useZenStore } from '@/hooks/use-zen-store';
+import { ZenFocusTimer } from '@/components/ZenFocusTimer';
+import { XPProgress } from '@/components/XPProgress';
+import { ActivityBoard } from '@/components/ActivityBoard';
+import { LevelUpDialog } from '@/components/LevelUpDialog';
+import { calculateLevelData } from '@/lib/xp-engine';
+import { Sparkles, Settings, ShieldCheck, Waves } from 'lucide-react';
+import { Toaster } from '@/components/ui/toaster';
+import { useToast } from '@/hooks/use-toast';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+
+export default function SatoriApp() {
+  const store = useZenStore();
+  const { toast } = useToast();
+  const [showLevelUp, setShowLevelUp] = useState<number | null>(null);
+  const [prevLevel, setPrevLevel] = useState<number | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [exitSplash, setExitSplash] = useState(false);
+  
+  // Settings Form States
+  const [tempPassword, setTempPassword] = useState(store.security.password);
+  const [tempQuestion, setTempQuestion] = useState(store.security.question);
+  const [tempAnswer, setTempAnswer] = useState(store.security.answer);
+
+  useEffect(() => {
+    // Simular pantalla de carga inicial para SATORI
+    const timer = setTimeout(() => {
+      setExitSplash(true);
+      setTimeout(() => setIsLoaded(true), 800); // Dar tiempo a la animación de salida
+    }, 2500);
+    
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (prevLevel !== null && store.level > prevLevel) {
+      setShowLevelUp(store.level);
+    }
+    setPrevLevel(store.level);
+  }, [store.level, prevLevel]);
+
+  const handleSessionComplete = (minutes: number) => {
+    store.addXP(minutes);
+  };
+
+  const simulateLevelUp = () => {
+    const currentLevelData = calculateLevelData(store.totalXP);
+    const xpToNext = currentLevelData.xpRequiredForNext - currentLevelData.xpInCurrentLevel;
+    store.addXP(xpToNext);
+  };
+
+  const saveSettings = () => {
+    store.updateSecurity({
+      password: tempPassword,
+      question: tempQuestion,
+      answer: tempAnswer
+    });
+    setShowSettings(false);
+    toast({ title: "Seguridad Actualizada", description: "Tus credenciales han sido guardadas." });
+  };
+
+  const currentLevelData = calculateLevelData(store.totalXP);
+
+  // Pantalla de Inicio (Splash Screen)
+  if (!isLoaded) {
+    return (
+      <div className={cn(
+        "fixed inset-0 z-[1000] bg-background flex flex-col items-center justify-center transition-all duration-1000",
+        exitSplash && "splash-exit"
+      )}>
+        <div className="flex flex-col items-center space-y-8 zen-pulse">
+          <div className="w-24 h-24 bg-accent/10 border border-accent/20 rounded-full flex items-center justify-center relative">
+            <Waves size={48} className="text-accent" />
+            <div className="absolute inset-0 bg-accent/20 rounded-full blur-3xl animate-pulse"></div>
+          </div>
+          <h1 className="text-4xl font-black tracking-[0.5em] uppercase text-white analog-glow">
+            SATORI
+          </h1>
+          <p className="text-[10px] text-white/20 uppercase tracking-[0.3em] font-light">
+            El santuario del enfoque
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-background text-foreground selection:bg-accent/20 selection:text-accent safe-area-inset overflow-x-hidden content-enter">
+      <div className="max-w-md mx-auto h-[100dvh] flex flex-col p-6 pb-8 md:pb-6 overflow-hidden">
+        
+        <header className="flex justify-between items-center mb-6 pt-safe">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-accent/10 border border-accent/20 rounded-full flex items-center justify-center">
+              <Waves size={20} className="text-accent" />
+            </div>
+            <h1 className="text-2xl font-black tracking-[0.4em] uppercase text-white">
+              SATORI
+            </h1>
+          </div>
+          <div className="flex gap-2">
+            <button 
+              onClick={simulateLevelUp} 
+              className="w-10 h-10 flex items-center justify-center text-white/10 hover:text-accent transition-colors bg-white/5 rounded-full active:scale-90"
+              aria-label="Simular nivel"
+            >
+              <Sparkles size={20} />
+            </button>
+            <button 
+              onClick={() => setShowSettings(true)} 
+              className="w-10 h-10 flex items-center justify-center text-white/10 hover:text-accent transition-colors active:scale-90"
+              aria-label="Ajustes"
+            >
+              <Settings size={20} />
+            </button>
+          </div>
+        </header>
+
+        <div className="mb-6">
+          <XPProgress totalXP={store.totalXP} />
+        </div>
+
+        <div className="flex-1 flex flex-col justify-center mb-8">
+          <ZenFocusTimer 
+            onSessionComplete={handleSessionComplete}
+            currentLevel={store.level}
+            xpProgress={currentLevelData.progressPercentage}
+          />
+        </div>
+
+        <div className="h-1/3 mb-4 touch-pan-y">
+          <ActivityBoard 
+            tasks={store.tasks}
+            onAddTask={store.addTask}
+            onToggleTask={store.toggleTask}
+            onDeleteTask={store.deleteTask}
+          />
+        </div>
+      </div>
+
+      <Dialog open={showSettings} onOpenChange={setShowSettings}>
+        <DialogContent className="bg-card border-white/10 rounded-[2rem] p-8 max-w-[340px]">
+          <DialogHeader>
+            <DialogTitle className="text-xs uppercase font-black tracking-widest text-accent flex items-center gap-2">
+              <ShieldCheck size={16} /> Configuración SATORI
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-1">
+              <label className="text-[10px] uppercase text-white/40 tracking-widest ml-1">Nueva Contraseña</label>
+              <Input value={tempPassword} onChange={e => setTempPassword(e.target.value)} className="bg-background/50 border-white/5 h-12 text-sm rounded-xl" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] uppercase text-white/40 tracking-widest ml-1">Pregunta de Seguridad</label>
+              <Input value={tempQuestion} onChange={e => setTempQuestion(e.target.value)} className="bg-background/50 border-white/5 h-12 text-sm rounded-xl" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] uppercase text-white/40 tracking-widest ml-1">Respuesta</label>
+              <Input value={tempAnswer} onChange={e => setTempAnswer(e.target.value)} className="bg-background/50 border-white/5 h-12 text-sm rounded-xl" />
+            </div>
+            <Button onClick={saveSettings} className="w-full bg-accent text-background font-black uppercase tracking-widest h-12 rounded-xl mt-4 active:scale-95 transition-transform">
+              Guardar Cambios
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {showLevelUp && (
+        <LevelUpDialog level={showLevelUp} onClose={() => setShowLevelUp(null)} />
+      )}
+      <Toaster />
+    </main>
+  );
+}
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 3%;
+    --foreground: 40 20% 90%;
+    --card: 0 0% 7%;
+    --card-foreground: 40 10% 85%;
+    --popover: 0 0% 5%;
+    --popover-foreground: 40 20% 90%;
+    --primary: 35 80% 60%;
+    --primary-foreground: 0 0% 5%;
+    --secondary: 40 15% 15%;
+    --secondary-foreground: 40 10% 85%;
+    --muted: 0 0% 12%;
+    --muted-foreground: 40 10% 50%;
+    --accent: 35 80% 60%;
+    --accent-foreground: 0 0% 5%;
+    --destructive: 0 60% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 12%;
+    --input: 0 0% 12%;
+    --ring: 35 80% 60%;
+    --radius: 1rem;
+    --chart-1: 35 80% 60%;
+    --chart-2: 25 70% 50%;
+    --chart-3: 40 30% 20%;
+    --chart-4: 35 50% 40%;
+    --chart-5: 0 0% 100%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground font-body antialiased;
+    touch-action: manipulation;
+    overflow-x: hidden;
+    height: 100%;
+    position: fixed;
+    width: 100%;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-headline;
+  }
+}
+
+.analog-glow {
+  text-shadow: 0 0 15px rgba(245, 158, 11, 0.4), 0 0 30px rgba(245, 158, 11, 0.15);
+}
+
+.matte-shadow {
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+}
+
+.success-pulse {
+  animation: success-glow 2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes success-glow {
+  0% { box-shadow: 0 0 0px rgba(245, 158, 11, 0); }
+  50% { box-shadow: 0 0 60px rgba(245, 158, 11, 0.5); }
+  100% { box-shadow: 0 0 0px rgba(245, 158, 11, 0); }
+}
+
+.level-up-glow {
+  box-shadow: 0 0 30px rgba(245, 158, 11, 0.25);
+}
+
+.custom-scrollbar {
+  -webkit-overflow-scrolling: touch;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 3px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(245, 158, 11, 0.2);
+  border-radius: 10px;
+}
+
+.timer-path {
+  transition: stroke-dashoffset 1s linear;
+  will-change: stroke-dashoffset;
+}
+
+.zen-pulse {
+  animation: zen-breathing 4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes zen-breathing {
+  0%, 100% { transform: scale(1); opacity: 0.8; filter: blur(0px); }
+  50% { transform: scale(1.05); opacity: 1; filter: blur(1px); }
+}
+
+.splash-exit {
+  animation: splash-fade-out 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes splash-fade-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.1); pointer-events: none; }
+}
+
+.content-enter {
+  animation: content-slide-up 1s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+@keyframes content-slide-up {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Safe Area Insets for iOS */
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.px-safe {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+"use client"
+
+import React, { useEffect, useState } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from '@/components/ui/button';
+import { generateLevelUpMotivation, LevelUpMotivationOutput } from '@/ai/flows/level-up-motivation-flow';
+import { entertainmentRecommendations, EntertainmentRecommendationsOutput } from '@/ai/flows/entertainment-recommendations-flow';
+import { Sparkles, Youtube, ExternalLink, X, BookOpen, Globe, Laptop, Award, Tv } from 'lucide-react';
+import { getLevelTitle } from '@/lib/xp-engine';
+import confetti from 'canvas-confetti';
+
+interface LevelUpDialogProps {
+  level: number;
+  onClose: () => void;
+}
+
+export function LevelUpDialog({ level, onClose }: LevelUpDialogProps) {
+  const [motivation, setMotivation] = useState<LevelUpMotivationOutput | null>(null);
+  const [rewards, setRewards] = useState<EntertainmentRecommendationsOutput | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [lang, setLang] = useState<'es' | 'en'>('es');
+  
+  const title = getLevelTitle(level);
+  const prevTitle = level > 1 ? getLevelTitle(level - 1) : "";
+  const isNewHierarchy = title !== prevTitle;
+
+  useEffect(() => {
+    const duration = 3 * 1000;
+    const animationEnd = Date.now() + duration;
+    const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 9999, colors: ['#f59e0b', '#d97706', '#fbbf24'] };
+
+    const interval = setInterval(function() {
+      const timeLeft = animationEnd - Date.now();
+      if (timeLeft <= 0) return clearInterval(interval);
+      confetti({ ...defaults, particleCount: 50 * (timeLeft / duration), origin: { x: Math.random(), y: Math.random() - 0.2 } });
+    }, 250);
+
+    async function fetchContent() {
+      setLoading(true);
+      try {
+        const [motRes, rewardRes] = await Promise.all([
+          generateLevelUpMotivation({ level }),
+          entertainmentRecommendations({ level })
+        ]);
+        setMotivation(motRes);
+        setRewards(rewardRes);
+      } catch (e) {
+        console.error("Failed to fetch Level Up content", e);
+      }
+      setLoading(false);
+    }
+    fetchContent();
+    return () => clearInterval(interval);
+  }, [level]);
+
+  return (
+    <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="w-full sm:max-w-xl bg-background border-none level-up-glow max-h-[100dvh] overflow-y-auto custom-scrollbar p-0 rounded-none sm:rounded-[3rem] [&>button]:hidden">
+        
+        {/* Botón de Cierre Optimizado para Táctil en Esquina Superior Izquierda */}
+        <button 
+          onClick={onClose}
+          className="absolute left-6 top-6 rounded-full w-12 h-12 flex items-center justify-center bg-white/5 hover:bg-white/10 active:scale-90 transition-all z-[100]"
+          aria-label="Cerrar"
+        >
+          <X className="h-6 w-6 text-white/60" strokeWidth={3} />
+        </button>
+
+        <div className="p-8 sm:p-12 pb-16 sm:pb-12">
+          <DialogHeader className="text-center relative">
+            <div className="flex justify-center mb-6 mt-12 sm:mt-6">
+              <div className="bg-accent/10 p-5 rounded-full relative">
+                <Sparkles className="text-accent w-12 h-12 animate-pulse" />
+                <div className="absolute inset-0 bg-accent/20 rounded-full blur-2xl animate-pulse"></div>
+              </div>
+            </div>
+            
+            <DialogTitle className="text-2xl sm:text-3xl font-black tracking-tighter text-white mb-2 uppercase leading-tight">
+              {lang === 'es' 
+                ? (isNewHierarchy ? '¡Nueva Jerarquía Alcanzada!' : '¡Nuevo Nivel Alcanzado!') 
+                : (isNewHierarchy ? 'New Hierarchy Achieved!' : 'New Level Achieved!')}
+            </DialogTitle>
+            
+            <div className="flex flex-col items-center mb-6">
+              <div className="text-7xl sm:text-9xl font-black text-accent analog-glow leading-none">{level}</div>
+              <div className="mt-4 px-5 py-1.5 bg-accent/10 border border-accent/30 rounded-xl flex items-center gap-2">
+                <Award size={18} className="text-accent" />
+                <span className="text-xs font-black uppercase tracking-[0.2em] text-accent/90">{title}</span>
+              </div>
+            </div>
+
+            <div className="flex justify-center mb-8">
+              <button 
+                onClick={() => setLang(l => l === 'es' ? 'en' : 'es')}
+                className="flex items-center gap-3 px-5 py-2.5 rounded-full bg-white/5 border border-white/10 text-[10px] uppercase font-bold tracking-widest text-white/60 hover:text-accent transition-colors active:scale-95"
+              >
+                <Globe size={14} /> {lang === 'es' ? 'Switch to English' : 'Cambiar a Español'}
+              </button>
+            </div>
+            
+            <div className="bg-card/40 border border-white/5 rounded-[2rem] p-8 text-left relative overflow-hidden group matte-shadow">
+               <BookOpen className="absolute -right-6 -bottom-6 text-white/5 w-32 h-32" />
+               {loading ? (
+                 <div className="h-28 flex items-center justify-center space-x-2">
+                   {[1,2,3].map(i => <div key={i} className="w-2 h-2 bg-accent rounded-full animate-bounce" style={{animationDelay: `${i*0.2}s`}} />)}
+                 </div>
+               ) : motivation && (
+                 <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
+                   <p className="text-lg sm:text-xl italic text-white/95 font-serif leading-relaxed mb-6">
+                     "{lang === 'es' ? motivation.quote_es : motivation.quote_en}"
+                   </p>
+                   <div className="border-t border-white/5 pt-6">
+                     <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-4">
+                        <span className="text-[10px] font-black uppercase tracking-[0.3em] text-accent">/ {motivation.author}</span>
+                        <p className="text-[10px] text-white/40 italic sm:max-w-[50%] sm:text-right">{lang === 'es' ? motivation.message_es : motivation.message_en}</p>
+                     </div>
+                     <p className="text-[11px] text-white/50 leading-relaxed border-l-2 border-accent/20 pl-4">
+                        {lang === 'es' ? motivation.author_bio_es : motivation.author_bio_en}
+                     </p>
+                   </div>
+                 </div>
+               )}
+            </div>
+          </DialogHeader>
+
+          {!loading && rewards?.isMilestone && rewards.recommendations && (
+            <div className="mt-10 space-y-8 animate-in fade-in slide-in-from-bottom-6 duration-1000">
+              <div className="bg-accent/5 p-6 rounded-[2rem] border border-accent/10">
+                <h3 className="text-xs font-black uppercase tracking-[0.3em] text-accent mb-6 flex items-center gap-3">
+                  <Youtube size={20} className="text-red-500" /> {lang === 'es' ? 'Recompensas On Demand' : 'On Demand Rewards'}
+                </h3>
+                <div className="grid gap-4">
+                  {rewards.recommendations.youtubeVideos.map((video, idx) => (
+                    <a key={idx} href={video.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between p-5 rounded-2xl bg-black/60 hover:bg-white/5 transition-all border border-white/5 group active:scale-[0.98]">
+                      <div className="flex gap-5 items-center">
+                        <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center group-hover:bg-accent/20 transition-colors">
+                           <Youtube size={22} className="group-hover:text-accent" />
+                        </div>
+                        <div>
+                          <p className="text-[9px] text-accent/70 uppercase font-black tracking-widest mb-0.5">{video.show}</p>
+                          <p className="text-sm font-semibold text-white/90 line-clamp-1">{video.title}</p>
+                        </div>
+                      </div>
+                      <ExternalLink size={16} className="text-white/20 group-hover:text-accent shrink-0" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="bg-white/5 p-6 rounded-[2rem] border border-white/10">
+                  <h4 className="text-[10px] font-black uppercase tracking-widest flex items-center gap-2 text-white/40 mb-4">
+                    <Laptop size={14} /> {lang === 'es' ? 'Plataformas' : 'Platforms'}
+                  </h4>
+                  <ul className="space-y-2">
+                    {rewards.recommendations.onDemandPlatforms.map((p, idx) => (
+                      <li key={idx} className="text-[11px] text-accent/80 font-bold uppercase tracking-widest flex items-center gap-3">
+                        <span className="w-1 h-1 bg-accent rounded-full" /> {p}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="bg-white/5 p-6 rounded-[2rem] border border-white/10">
+                  <h4 className="text-[10px] font-black uppercase tracking-widest flex items-center gap-2 text-white/40 mb-4">
+                    <Tv size={14} /> {lang === 'es' ? 'Sugerencias' : 'Suggestions'}
+                  </h4>
+                  <ul className="space-y-2">
+                    {rewards.recommendations.streamingSeries.map((s, idx) => (
+                      <li key={idx} className="text-[11px] text-white/70 italic line-clamp-1 font-medium">— {s}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-12">
+            <Button onClick={onClose} className="w-full bg-accent text-background hover:bg-accent/80 h-16 sm:h-20 text-lg sm:text-xl font-black uppercase tracking-[0.3em] rounded-2xl sm:rounded-3xl shadow-[0_15px_40px_rgba(245,158,11,0.3)] active:scale-95 transition-all">
+              {lang === 'es' ? 'Continuar la Senda' : 'Continue the Path'}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+"use client"
+
+import React, { useState, useEffect, useRef } from 'react';
+import { Button } from '@/components/ui/button';
+import { Play, RefreshCw, ChevronUp, ChevronDown, Lock, PhoneCall, HelpCircle, Waves } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { personalizeFocusTip } from '@/ai/flows/personalized-focus-tip-flow';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from '@/components/ui/input';
+import { useZenStore } from '@/hooks/use-zen-store';
+
+interface ZenFocusTimerProps {
+  onSessionComplete: (minutes: number) => void;
+  currentLevel: number;
+  xpProgress: number;
+}
+
+export function ZenFocusTimer({ onSessionComplete, currentLevel, xpProgress }: ZenFocusTimerProps) {
+  const store = useZenStore();
+  const [duration, setDuration] = useState(25);
+  const [timeLeft, setTimeLeft] = useState(duration * 60);
+  const [isActive, setIsActive] = useState(false);
+  const [focusTip, setFocusTip] = useState<string>("");
+  const [isLoadingTip, setIsLoadingTip] = useState(false);
+  
+  // Security States
+  const [showUnlockDialog, setShowUnlockDialog] = useState(false);
+  const [unlockPass, setUnlockPass] = useState("");
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [recoveryAnswer, setRecoveryAnswer] = useState("");
+  const [resetMode, setResetMode] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  
+  const [isSuccess, setIsSuccess] = useState(false);
+  const [simulatingCall, setSimulatingCall] = useState(false);
+  
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    if (isActive && timeLeft > 0 && !simulatingCall) {
+      timerRef.current = setInterval(() => {
+        setTimeLeft(prev => Math.max(0, prev - 1));
+      }, 1000);
+    } else if (timeLeft === 0 && isActive) {
+      handleComplete();
+    } else {
+      if (timerRef.current) clearInterval(timerRef.current);
+    }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [isActive, timeLeft, simulatingCall]);
+
+  const handleStart = async () => {
+    if (!isActive) {
+      setIsLoadingTip(true);
+      setIsSuccess(false);
+      try {
+        const { tip } = await personalizeFocusTip({
+          currentLevel,
+          xpProgressPercentage: xpProgress,
+          recentActivities: store.tasks.filter(t => t.completed).map(t => t.title),
+        });
+        setFocusTip(tip);
+      } catch (e) {
+        setFocusTip("Encuentra paz en el silencio.");
+      }
+      setIsLoadingTip(false);
+    }
+    setIsActive(true);
+  };
+
+  const handleVerifyUnlock = () => {
+    if (unlockPass.toUpperCase() === store.security.password.toUpperCase()) {
+      setIsActive(false);
+      resetDialogStates();
+      setFocusTip("Sesión interrumpida con éxito.");
+    }
+  };
+
+  const handleVerifyRecovery = () => {
+    if (recoveryAnswer.toUpperCase() === store.security.answer.toUpperCase()) {
+      setResetMode(true);
+      setRecoveryMode(false);
+    }
+  };
+
+  const handleResetPassword = () => {
+    if (newPassword.length >= 3) {
+      store.updateSecurity({ ...store.security, password: newPassword });
+      setIsActive(false);
+      resetDialogStates();
+      setFocusTip("Contraseña actualizada y sesión cerrada.");
+    }
+  };
+
+  const resetDialogStates = () => {
+    setShowUnlockDialog(false);
+    setRecoveryMode(false);
+    setResetMode(false);
+    setUnlockPass("");
+    setRecoveryAnswer("");
+    setNewPassword("");
+  };
+
+  const handleComplete = () => {
+    setIsActive(false);
+    setIsSuccess(true);
+    onSessionComplete(duration);
+    setTimeLeft(duration * 60);
+    setFocusTip("");
+  };
+
+  const handleReset = () => {
+    setIsActive(false);
+    setTimeLeft(duration * 60);
+    setFocusTip("");
+    setIsSuccess(false);
+  };
+
+  const adjustDuration = (amt: number) => {
+    if (isActive) return;
+    const newDuration = Math.max(1, duration + amt);
+    setDuration(newDuration);
+    setTimeLeft(newDuration * 60);
+  };
+
+  const formatTime = (seconds: number) => {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  };
+
+  const triggerCallSimulacrum = () => {
+    setSimulatingCall(true);
+    setTimeout(() => {
+      setSimulatingCall(false);
+    }, 4000);
+  };
+
+  const totalSeconds = duration * 60;
+
+  return (
+    <div className="flex flex-col items-center justify-center space-y-10 w-full animate-in fade-in duration-1000">
+      {simulatingCall && (
+        <div className="fixed inset-0 z-[100] bg-black/95 flex flex-col items-center justify-center animate-in fade-in duration-500">
+          <div className="bg-green-500/20 p-10 rounded-full mb-6 animate-pulse">
+            <PhoneCall size={72} className="text-green-500" />
+          </div>
+          <h2 className="text-2xl font-black uppercase tracking-widest text-white mb-2">Llamada Entrante</h2>
+          <p className="text-white/40 text-sm">SATORI desbloqueado temporalmente...</p>
+        </div>
+      )}
+
+      <div className="relative group">
+        <div className={cn(
+          "w-72 h-72 rounded-full border-[1px] flex items-center justify-center transition-all duration-700 matte-shadow bg-card/20",
+          isActive ? "border-accent/40 scale-105" : "border-white/5",
+          isSuccess && "success-pulse border-accent"
+        )}>
+          <div className="text-center z-10">
+             {!isActive && (
+              <button 
+                onClick={() => adjustDuration(1)} 
+                className="p-2 hover:text-accent text-white/20 transition-colors active:scale-125"
+                aria-label="Aumentar tiempo"
+              >
+                <ChevronUp size={28} />
+              </button>
+            )}
+            <div className={cn(
+              "text-7xl font-medium font-mono tracking-tighter transition-all duration-500",
+              isActive ? "text-accent analog-glow" : "text-white/40"
+            )}>
+              {formatTime(timeLeft)}
+            </div>
+             {!isActive && (
+              <button 
+                onClick={() => adjustDuration(-1)} 
+                className="p-2 hover:text-accent text-white/20 transition-colors active:scale-125"
+                aria-label="Disminuir tiempo"
+              >
+                <ChevronDown size={28} />
+              </button>
+            )}
+          </div>
+        </div>
+        
+        <svg className="absolute top-0 left-0 w-72 h-72 -rotate-90 pointer-events-none opacity-80">
+          <circle cx="144" cy="144" r="142" fill="none" stroke="currentColor" strokeWidth="1" className="text-white/5" />
+          <circle
+            cx="144" cy="144" r="142" fill="none" stroke="currentColor" strokeWidth="2"
+            strokeDasharray={892} strokeDashoffset={892 - (892 * (timeLeft / totalSeconds))} strokeLinecap="round"
+            className={cn("timer-path", isActive ? "text-accent" : "text-white/10")}
+          />
+        </svg>
+      </div>
+
+      <div className="flex items-center space-x-8">
+        {!isActive ? (
+          <Button 
+            onClick={handleStart} 
+            size="lg" 
+            className="rounded-full w-20 h-20 bg-accent text-background border-none shadow-[0_10px_30px_rgba(245,158,11,0.3)] hover:bg-accent/80 active:scale-90 transition-transform"
+          >
+            <Play fill="currentColor" size={32} />
+          </Button>
+        ) : (
+          <Button 
+            onClick={() => setShowUnlockDialog(true)} 
+            variant="outline" 
+            size="lg" 
+            className="rounded-full w-20 h-20 border-white/10 bg-white/5 hover:bg-white/10 active:scale-90 transition-transform"
+          >
+            <Lock size={28} className="text-accent" />
+          </Button>
+        )}
+        
+        <div className="flex flex-col gap-3">
+          <Button 
+            onClick={handleReset} 
+            variant="ghost" 
+            size="icon" 
+            className="text-white/20 hover:text-white w-10 h-10 active:scale-110"
+          >
+            <RefreshCw size={24} />
+          </Button>
+          <Button 
+            onClick={triggerCallSimulacrum} 
+            variant="ghost" 
+            size="icon" 
+            className="text-white/10 hover:text-green-500/80 transition-colors w-10 h-10 active:scale-110"
+          >
+            <PhoneCall size={22} />
+          </Button>
+        </div>
+      </div>
+
+      <div className="max-w-xs text-center min-h-[4rem] flex items-center justify-center px-4">
+        {isLoadingTip ? (
+          <div className="flex space-x-1.5">
+            <div className="w-2 h-2 bg-accent rounded-full animate-bounce" />
+            <div className="w-2 h-2 bg-accent rounded-full animate-bounce [animation-delay:-.3s]" />
+            <div className="w-2 h-2 bg-accent rounded-full animate-bounce [animation-delay:-.5s]" />
+          </div>
+        ) : isSuccess ? (
+          <div className="animate-in zoom-in fade-in duration-700">
+            <p className="text-accent font-black tracking-[0.2em] uppercase text-[10px] mb-1">¡Felicidades!</p>
+            <p className="text-sm italic text-white/90 leading-relaxed">
+              Has disminuido la procrastinación por <span className="text-accent font-bold">{duration}</span> minutos.
+            </p>
+          </div>
+        ) : focusTip ? (
+          <p className="text-sm italic text-white/50 animate-in fade-in duration-700 leading-relaxed">
+            "{focusTip}"
+          </p>
+        ) : (
+          <p className="text-[10px] text-white/20 uppercase tracking-[0.3em] font-light">
+            El silencio es el santuario del enfoque
+          </p>
+        )}
+      </div>
+
+      <Dialog open={showUnlockDialog} onOpenChange={(o) => { if(!o) resetDialogStates(); setShowUnlockDialog(o); }}>
+        <DialogContent className="bg-card border-accent/20 max-w-[320px] rounded-[2.5rem] p-8">
+          <DialogHeader>
+            <DialogTitle className="text-center text-[10px] uppercase font-black tracking-[0.3em] text-accent">
+              {resetMode ? 'Nueva Contraseña' : recoveryMode ? 'Recuperación' : 'Desbloqueo'}
+            </DialogTitle>
+          </DialogHeader>
+
+          {resetMode ? (
+            <div className="py-6 space-y-4 text-center">
+              <p className="text-[10px] text-white/40 uppercase tracking-widest">Define tu nueva clave</p>
+              <Input 
+                type="text" placeholder="NUEVA CLAVE" value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="bg-background/50 border-white/10 text-center uppercase tracking-widest h-14 text-sm font-bold rounded-2xl"
+              />
+              <Button onClick={handleResetPassword} className="w-full bg-accent text-background font-black uppercase tracking-widest h-14 rounded-2xl shadow-lg active:scale-95 transition-transform">
+                Guardar y Salir
+              </Button>
+            </div>
+          ) : recoveryMode ? (
+            <div className="py-6 space-y-4 text-center">
+              <p className="text-[10px] text-white/40 uppercase tracking-widest mb-2">Pregunta:</p>
+              <p className="text-sm text-white/80 font-medium italic mb-4">"{store.security.question}"</p>
+              <Input 
+                type="text" placeholder="RESPUESTA" value={recoveryAnswer}
+                onChange={(e) => setRecoveryAnswer(e.target.value)}
+                className="bg-background/50 border-white/10 text-center uppercase tracking-widest h-14 text-sm font-bold rounded-2xl"
+              />
+              <Button onClick={handleVerifyRecovery} className="w-full bg-accent text-background font-black uppercase tracking-widest h-14 rounded-2xl shadow-lg active:scale-95 transition-transform">
+                Verificar
+              </Button>
+            </div>
+          ) : (
+            <div className="py-6 space-y-4">
+              <p className="text-[10px] text-white/40 text-center uppercase tracking-widest">Introduce tu clave</p>
+              <Input 
+                type="password" placeholder="CLAVE" value={unlockPass}
+                onChange={(e) => setUnlockPass(e.target.value)}
+                className="bg-background/50 border-white/10 text-center tracking-[0.4em] h-14 text-sm font-bold focus-visible:ring-accent rounded-2xl"
+              />
+              <Button onClick={handleVerifyUnlock} className="w-full bg-accent text-background font-black uppercase tracking-widest h-14 rounded-2xl shadow-lg active:scale-95 transition-transform">
+                Desbloquear
+              </Button>
+              <button 
+                onClick={() => setRecoveryMode(true)}
+                className="w-full text-[10px] text-white/30 hover:text-accent uppercase tracking-widest transition-colors flex items-center justify-center gap-2 pt-2"
+              >
+                Olvido la contraseña?
+              </button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+"use client"
+
+import { useState, useEffect } from 'react';
+import { calculateLevelData } from '@/lib/xp-engine';
+
+export type Task = {
+  id: string;
+  title: string;
+  completed: boolean;
+  createdAt: number;
+};
+
+export type SecuritySettings = {
+  password: string;
+  question: string;
+  answer: string;
+};
+
+export type ZenStore = {
+  totalXP: number;
+  level: number;
+  tasks: Task[];
+  security: SecuritySettings;
+  addXP: (amount: number) => void;
+  addTask: (title: string) => void;
+  toggleTask: (id: string) => void;
+  deleteTask: (id: string) => void;
+  completeTaskWithXP: (taskId: string, sessionMinutes: number) => void;
+  updateSecurity: (settings: SecuritySettings) => void;
+};
+
+const STORAGE_KEY = 'satori-vault-v1';
+
+export function useZenStore(): ZenStore {
+  const [totalXP, setTotalXP] = useState<number>(0);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [security, setSecurity] = useState<SecuritySettings>({
+    password: 'ZEN',
+    question: '¿Cuál es el estado mental que buscas?',
+    answer: 'PAZ'
+  });
+  const [isHydrated, setIsHydrated] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        setTotalXP(parsed.totalXP || 0);
+        setTasks(parsed.tasks || []);
+        if (parsed.security) setSecurity(parsed.security);
+      } catch (e) {
+        console.error("Failed to load SATORI data", e);
+      }
+    }
+    setIsHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (isHydrated) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ totalXP, tasks, security }));
+    }
+  }, [totalXP, tasks, security, isHydrated]);
+
+  const levelData = calculateLevelData(totalXP);
+
+  const addXP = (amount: number) => {
+    setTotalXP(prev => prev + amount);
+  };
+
+  const addTask = (title: string) => {
+    const newTask: Task = {
+      id: crypto.randomUUID(),
+      title,
+      completed: false,
+      createdAt: Date.now(),
+    };
+    setTasks(prev => [newTask, ...prev]);
+  };
+
+  const toggleTask = (id: string) => {
+    setTasks(prev => prev.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+  };
+
+  const deleteTask = (id: string) => {
+    setTasks(prev => prev.filter(t => t.id !== id));
+  };
+
+  const completeTaskWithXP = (taskId: string, sessionMinutes: number) => {
+    const bonusXP = Math.floor(sessionMinutes * 0.5);
+    addXP(bonusXP);
+    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, completed: true } : t));
+  };
+
+  const updateSecurity = (settings: SecuritySettings) => {
+    setSecurity(settings);
+  };
+
+  return {
+    totalXP,
+    level: levelData.level,
+    tasks,
+    security,
+    addXP,
+    addTask,
+    toggleTask,
+    deleteTask,
+    completeTaskWithXP,
+    updateSecurity,
+  };
+}
